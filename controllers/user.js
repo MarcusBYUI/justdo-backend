@@ -6,13 +6,13 @@ const createError = require("http-errors");
 const createUserSchema = Joi.object({
   fullName: Joi.string().trim().min(2).max(100).required(),
   email: Joi.string().trim().lowercase().email().required(),
-  password: Joi.string().min(8).max(128).required(),
+  password: Joi.string().min(5).max(128).required(),
 });
 
 const updateUserSchema = Joi.object({
   fullName: Joi.string().trim().min(2).max(100).optional(),
   email: Joi.string().trim().lowercase().email().optional(),
-  password: Joi.string().min(8).max(128).optional(),
+  password: Joi.string().min(5).max(128).optional(),
 }).min(1);
 
 // List users

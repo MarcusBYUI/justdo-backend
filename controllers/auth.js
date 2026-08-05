@@ -23,7 +23,7 @@ const publicUser = (user) => ({
 const registerSchema = Joi.object({
   fullName: Joi.string().trim().min(2).max(100).required(),
   email: Joi.string().trim().lowercase().email().required(),
-  password: Joi.string().min(8).max(128).required(),
+  password: Joi.string().min(5).max(128).required(),
 });
 
 const loginSchema = Joi.object({
