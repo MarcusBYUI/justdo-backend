@@ -1,4 +1,19 @@
+const Joi = require("joi");
 const createError = require("http-errors");
+
+// ---- Request validation schemas ----
+
+const createUserSchema = Joi.object({
+  fullName: Joi.string().trim().min(2).max(100).required(),
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().min(8).max(128).required(),
+});
+
+const updateUserSchema = Joi.object({
+  fullName: Joi.string().trim().min(2).max(100).optional(),
+  email: Joi.string().trim().lowercase().email().optional(),
+  password: Joi.string().min(8).max(128).optional(),
+}).min(1);
 
 // List users
 const list = async (req, res, next) => {
@@ -23,20 +38,28 @@ const get = async (req, res, next) => {
 // Create user
 const create = async (req, res, next) => {
   try {
-    // TODO: validate req.body, then INSERT via model/query
+    await createUserSchema.validateAsync(req.body);
+    // TODO: INSERT validated fields via model/query
     res.status(201).json({ message: "User Created" });
   } catch (error) {
-    next(createError(422, error.message));
+    if (error.isJoi) {
+      return next(createError(422, error.message));
+    }
+    next(createError(500, error.message));
   }
 };
 
 // Update user
 const update = async (req, res, next) => {
   try {
-    // TODO: validate req.body, then UPDATE via model/query
+    await updateUserSchema.validateAsync(req.body);
+    // TODO: UPDATE validated fields via model/query
     res.status(200).json({ message: "User Updated" });
   } catch (error) {
-    next(createError(422, error.message));
+    if (error.isJoi) {
+      return next(createError(422, error.message));
+    }
+    next(createError(500, error.message));
   }
 };
 

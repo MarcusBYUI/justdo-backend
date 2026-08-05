@@ -1,5 +1,6 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const Joi = require("joi");
 const createError = require("http-errors");
 
 const { findByEmail, createUser } = require("../model/user");
@@ -17,17 +18,26 @@ const publicUser = (user) => ({
   email: user.email,
 });
 
+// ---- Request validation schemas (declared inside the controller module) ----
+
+const registerSchema = Joi.object({
+  fullName: Joi.string().trim().min(2).max(100).required(),
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().min(8).max(128).required(),
+});
+
+const loginSchema = Joi.object({
+  email: Joi.string().trim().lowercase().email().required(),
+  password: Joi.string().required(),
+});
+
 /**
  * POST /auth/register — creates the account and auto-logs-in (returns a JWT).
  * Body: { fullName, email, password }
  */
 const register = async (req, res, next) => {
   try {
-    const { fullName, email, password } = req.body;
-
-    if (!fullName || !email || !password) {
-      return next(createError(422, "fullName, email and password are required"));
-    }
+    const { fullName, email, password } = await registerSchema.validateAsync(req.body);
 
     const existing = await findByEmail(email);
     if (existing) {
@@ -40,6 +50,12 @@ const register = async (req, res, next) => {
 
     res.status(201).json({ token, user: publicUser(user) });
   } catch (error) {
+    if (error.isJoi) {
+      return next(createError(422, error.message));
+    }
+    if (error.code === "ER_DUP_ENTRY") {
+      return next(createError(409, "Email already in use"));
+    }
     next(createError(500, error.message));
   }
 };
@@ -50,11 +66,7 @@ const register = async (req, res, next) => {
  */
 const login = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      return next(createError(422, "email and password are required"));
-    }
+    const { email, password } = await loginSchema.validateAsync(req.body);
 
     const user = await findByEmail(email);
     if (!user) {
@@ -69,6 +81,9 @@ const login = async (req, res, next) => {
     const token = signToken(user);
     res.status(200).json({ token, user: publicUser(user) });
   } catch (error) {
+    if (error.isJoi) {
+      return next(createError(422, error.message));
+    }
     next(createError(500, error.message));
   }
 };
