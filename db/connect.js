@@ -12,6 +12,9 @@ const db = mysql.createPool({
   connectionLimit: 10,
   waitForConnections: true,
   queueLimit: 0,
+  // Return DATE/DATETIME columns as plain strings (YYYY-MM-DD) instead of JS Dates,
+  // avoiding timezone shifts when reading due_date back from the DB.
+  dateStrings: true,
 });
 
 const dbp = db.promise();

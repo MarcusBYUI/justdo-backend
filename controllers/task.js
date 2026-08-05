@@ -8,21 +8,21 @@ const taskModel = require("../model/task");
 
 const createTaskSchema = Joi.object({
   title: Joi.string().trim().min(1).max(255).required(),
-  description: Joi.string().trim().max(2000).allow("").optional(),
-  stepId: Joi.number().integer().optional(),
+  description: Joi.string().trim().max(2000).allow("", null).optional(),
+  stepId: Joi.number().integer().allow(null).optional(),
   priority: Joi.string().valid("low", "medium", "high").optional(),
   dueDate: Joi.date().iso().allow(null).optional(),
-  link: Joi.string().trim().max(500).allow("").optional(),
-  assigneeId: Joi.number().integer().optional(),
+  link: Joi.string().trim().max(500).allow("", null).optional(),
+  assigneeId: Joi.number().integer().allow(null).optional(),
 });
 
 const updateTaskSchema = Joi.object({
   title: Joi.string().trim().min(1).max(255).optional(),
-  description: Joi.string().trim().max(2000).allow("").optional(),
+  description: Joi.string().trim().max(2000).allow("", null).optional(),
   stepId: Joi.number().integer().allow(null).optional(),
   priority: Joi.string().valid("low", "medium", "high").optional(),
   dueDate: Joi.date().iso().allow(null).optional(),
-  link: Joi.string().trim().max(500).allow("").optional(),
+  link: Joi.string().trim().max(500).allow("", null).optional(),
   done: Joi.boolean().optional(),
   assigneeId: Joi.number().integer().allow(null).optional(),
 }).min(1);
