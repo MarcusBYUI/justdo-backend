@@ -2,8 +2,10 @@ const router = require("express").Router();
 const createError = require("http-errors");
 
 // Feature routers — mount one per domain here
+const authRoute = require("./auth");
 const userRoute = require("./user");
 
+router.use("/auth", authRoute);
 router.use("/user", userRoute);
 
 // 404 fallback for unmatched routes

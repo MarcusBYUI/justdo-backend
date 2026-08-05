@@ -2,6 +2,7 @@ require("dotenv").config();
 
 const express = require("express");
 const cors = require("cors");
+const passport = require("./middleware/passport");
 
 const Routes = require("./routes");
 
@@ -12,6 +13,7 @@ const PORT = process.env.PORT || 3001;
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cors());
+app.use(passport.initialize());
 
 // Health check
 app.get("/", (req, res) => res.send("ok"));
