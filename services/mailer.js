@@ -13,9 +13,13 @@ let transporter = null;
 
 // The brand logo (dark art on a transparent PNG — matches the site's monochrome
 // black/white design). Inlined into every email as a CID attachment so it shows
-// up in Gmail/Outlook/etc. without hosting the asset. Falls back to text if the
-// file can't be found (e.g. backend deployed without the frontend sources).
-const LOGO_PATH = path.join(__dirname, "..", "..", "frontend", "src", "assets", "logo.png");
+// up in Gmail/Outlook/etc. without hosting the asset. The backend ships its own
+// copy (backend/assets/logo.png) so emails keep the PNG even when the backend is
+// deployed standalone without the frontend sources; it falls back to the
+// frontend copy in dev, then to text if neither can be found.
+const BACKEND_LOGO_PATH = path.join(__dirname, "..", "assets", "logo.png");
+const FRONTEND_LOGO_PATH = path.join(__dirname, "..", "..", "frontend", "src", "assets", "logo.png");
+const LOGO_PATH = fs.existsSync(BACKEND_LOGO_PATH) ? BACKEND_LOGO_PATH : FRONTEND_LOGO_PATH;
 const LOGO_ATTACHMENT = fs.existsSync(LOGO_PATH)
   ? { filename: "logo.png", path: LOGO_PATH, cid: "logo" }
   : null;

@@ -66,9 +66,20 @@ const runSubscriptionReminders = async () => {
 
 /** Idempotent start — safe to call once from server.js. */
 let started = false;
-const startSubscriptionReminderScheduler = () => {
+const startSubscriptionReminderScheduler = async () => {
   if (started) return;
   started = true;
+  // Self-heal: a DB created from an older dump may lack the reminder columns.
+  // Ensure them before the first query so the scheduler never dies with
+  // "Unknown column 's.reminder_3d_sent'".
+  try {
+    const added = await subscriptionModel.ensureReminderColumns();
+    if (added.length) {
+      console.log(`[reminders] added missing subscription columns: ${added.join(", ")}`);
+    }
+  } catch (error) {
+    console.error("[reminders] reminder column check failed:", error.message);
+  }
   setTimeout(() => {
     runSubscriptionReminders().catch((error) =>
       console.error("[reminders] initial run failed:", error.message)

@@ -2,6 +2,31 @@ const { query } = require("./query");
 const { SUBSCRIPTION_DAYS } = require("../config/plans");
 const { setPlan } = require("./user");
 
+const REMINDER_COLUMN_DEFS = {
+  reminder_3d_sent: "TINYINT(1) NOT NULL DEFAULT 0",
+  reminder_2d_sent: "TINYINT(1) NOT NULL DEFAULT 0",
+  reminder_1d_sent: "TINYINT(1) NOT NULL DEFAULT 0",
+};
+
+/**
+ * Make sure the end-of-period reminder columns exist on subscriptions.
+ * Idempotent — checks information_schema and ALTERs only what's missing, so a
+ * database created from an older dump (or a partially applied migration) heals
+ * itself instead of crashing the reminder scheduler with "Unknown column".
+ * @returns {Promise<string[]>} the columns that were added (empty if none)
+ */
+const ensureReminderColumns = async () => {
+  const rows = await query(
+    "SELECT COLUMN_NAME FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'subscriptions' AND COLUMN_NAME IN ('reminder_3d_sent', 'reminder_2d_sent', 'reminder_1d_sent')"
+  );
+  const have = new Set(rows.map((r) => r.COLUMN_NAME));
+  const missing = Object.keys(REMINDER_COLUMN_DEFS).filter((c) => !have.has(c));
+  for (const col of missing) {
+    await query(`ALTER TABLE subscriptions ADD COLUMN ${col} ${REMINDER_COLUMN_DEFS[col]}`);
+  }
+  return missing;
+};
+
 const findById = (id) =>
   query("SELECT * FROM subscriptions WHERE id = ? LIMIT 1", [id]).then(
     (rows) => rows[0] || null
@@ -45,8 +70,12 @@ const upsertPending = (userId, reference, amount) =>
  * pro period end, e.g. renewal mid-period) is given, the new period extends it.
  * Reminder flags are reset so a fresh period gets its own 3/2/1-day emails.
  */
-const activate = (id, baseEndsAt = null) =>
-  baseEndsAt
+const activate = async (id, baseEndsAt = null) => {
+  // This UPDATE references the reminder_* columns — make sure they exist first,
+  // so a DB restored from an older dump can't fail on subscription activation
+  // with "Unknown column". Idempotent: no-op when the columns are already there.
+  await ensureReminderColumns();
+  return baseEndsAt
     ? query(
         "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(?, INTERVAL ? DAY), reminder_3d_sent = 0, reminder_2d_sent = 0, reminder_1d_sent = 0 WHERE id = ?",
         [baseEndsAt, SUBSCRIPTION_DAYS, id]
@@ -55,6 +84,7 @@ const activate = (id, baseEndsAt = null) =>
         "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(NOW(), INTERVAL ? DAY), reminder_3d_sent = 0, reminder_2d_sent = 0, reminder_1d_sent = 0 WHERE id = ?",
         [SUBSCRIPTION_DAYS, id]
       );
+};
 
 const markCancelled = (id) =>
   query("UPDATE subscriptions SET status = 'cancelled' WHERE id = ?", [id]);
@@ -122,6 +152,7 @@ const getEffectivePlan = async (userId) => {
 
 module.exports = {
   SUBSCRIPTION_DAYS,
+  ensureReminderColumns,
   findById,
   findLatestByUser,
   findByReference,
