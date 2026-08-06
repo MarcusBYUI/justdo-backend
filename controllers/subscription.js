@@ -89,10 +89,11 @@ const initialize = async (req, res, next) => {
       metadata: { user_id: req.user.id },
     };
     // Hosted-checkout fallback: when the inline popup script can't load, the
-    // client redirects to authorization_url; Paystack sends the user back here
-    // (?trxref=...&reference=...) and the billing page verifies the payment.
+    // client redirects to authorization_url; Paystack sends the user back to
+    // /dashboard (?trxref=...&reference=...) where the dashboard opens the
+    // Billing tab and verifies the payment.
     if (req.headers.origin) {
-      body.callback_url = `${req.headers.origin}/billing`;
+      body.callback_url = `${req.headers.origin}/dashboard`;
     }
 
     const data = await paystackRequest("/transaction/initialize", {
