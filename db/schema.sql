@@ -34,10 +34,20 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   paystack_reference VARCHAR(100) NULL,
   started_at DATETIME NULL,
   ends_at DATETIME NULL,
+  -- End-of-period reminder flags (set by the subscription reminder scheduler).
+  reminder_3d_sent TINYINT(1) NOT NULL DEFAULT 0,
+  reminder_2d_sent TINYINT(1) NOT NULL DEFAULT 0,
+  reminder_1d_sent TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+-- Migration for existing databases:
+-- ALTER TABLE subscriptions
+--   ADD COLUMN reminder_3d_sent TINYINT(1) NOT NULL DEFAULT 0 AFTER ends_at,
+--   ADD COLUMN reminder_2d_sent TINYINT(1) NOT NULL DEFAULT 0 AFTER reminder_3d_sent,
+--   ADD COLUMN reminder_1d_sent TINYINT(1) NOT NULL DEFAULT 0 AFTER reminder_2d_sent;
 
 CREATE TABLE IF NOT EXISTS projects (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -107,4 +117,26 @@ CREATE TABLE IF NOT EXISTS task_comments (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Password reset tokens (nodemailer flow). Token is stored hashed (sha256).
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  token_hash VARCHAR(64) NOT NULL UNIQUE,
+  expires_at DATETIME NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- Project invites for emails that aren't registered yet: when they sign up with
+-- that email, they are automatically added as members of the invited projects.
+CREATE TABLE IF NOT EXISTS project_invites (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  project_id INT NOT NULL,
+  email VARCHAR(255) NOT NULL,
+  invited_by INT NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_project_email (project_id, email),
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );

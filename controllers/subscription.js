@@ -4,6 +4,10 @@ const createError = require("http-errors");
 const subscriptionModel = require("../model/subscription");
 const { findById, setPlan, toPublicUser } = require("../model/user");
 const { PRO_PRICE_NGN, FREE_PROJECT_LIMIT } = require("../config/plans");
+const {
+  sendSubscriptionWelcomeEmail,
+  sendSubscriptionCancelledEmail,
+} = require("../services/mailer");
 
 // ---- Paystack ----
 const PAYSTACK_BASE = "https://api.paystack.co";
@@ -157,6 +161,19 @@ const verify = async (req, res, next) => {
 
     const sub = await subscriptionModel.findById(subId);
     const user = await findById(req.user.id);
+
+    // Fire-and-forget welcome email so SMTP latency never blocks the response.
+    const endsLabel = sub.ends_at
+      ? new Date(String(sub.ends_at).replace(" ", "T")).toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        })
+      : "30 days";
+    sendSubscriptionWelcomeEmail(user.email, user.full_name, endsLabel).catch((error) =>
+      console.error("[mailer] subscription welcome send failed:", error.message)
+    );
+
     res.status(200).json({ subscription: serializeSubscription(sub), user: toPublicUser(user) });
   } catch (error) {
     if (error.isJoi) return next(createError(422, error.message));
@@ -173,6 +190,20 @@ const cancel = async (req, res, next) => {
     }
     await subscriptionModel.markCancelled(sub.id);
     const updated = await subscriptionModel.findById(sub.id);
+
+    // Acknowledge the cancellation and clarify that Pro lasts until the end of
+    // the billing period, then the account returns to Free (fire-and-forget).
+    const endsLabel = updated.ends_at
+      ? new Date(String(updated.ends_at).replace(" ", "T")).toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        })
+      : "the end of the billing period";
+    sendSubscriptionCancelledEmail(req.user.email, req.user.full_name, endsLabel).catch((error) =>
+      console.error("[mailer] cancellation acknowledgement send failed:", error.message)
+    );
+
     res.status(200).json({ subscription: serializeSubscription(updated) });
   } catch (error) {
     next(createError(500, error.message));

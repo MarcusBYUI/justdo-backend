@@ -123,6 +123,39 @@ const updatePassword = (id, password) =>
  */
 const setPlan = (id, plan) => query("UPDATE users SET plan = ? WHERE id = ?", [plan, id]);
 
+// ---- Password reset tokens ----
+
+/**
+ * Store a password reset token (stored hashed — the plain token only ever
+ * exists in the email link).
+ * @param {number} userId
+ * @param {string} tokenHash sha256 hex of the plain token
+ * @param {Date|string} expiresAt when the token stops being valid
+ */
+const createPasswordReset = (userId, tokenHash, expiresAt) =>
+  query(
+    "INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, ?)",
+    [userId, tokenHash, expiresAt]
+  );
+
+/**
+ * Find a password reset row by its hashed token.
+ * @param {string} tokenHash
+ * @returns {Promise<object|null>}
+ */
+const findPasswordResetByToken = (tokenHash) =>
+  query("SELECT * FROM password_resets WHERE token_hash = ? LIMIT 1", [tokenHash]).then(
+    (rows) => rows[0] || null
+  );
+
+/**
+ * Delete all password reset tokens for a user (used after a successful reset
+ * so old links stop working).
+ * @param {number} userId
+ */
+const deletePasswordResetsByUser = (userId) =>
+  query("DELETE FROM password_resets WHERE user_id = ?", [userId]);
+
 module.exports = {
   toPublicUser,
   findByEmail,
@@ -133,4 +166,7 @@ module.exports = {
   updateProfile,
   updatePassword,
   setPlan,
+  createPasswordReset,
+  findPasswordResetByToken,
+  deletePasswordResetsByUser,
 };

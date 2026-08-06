@@ -11,6 +11,21 @@ const listByOwner = (ownerId) =>
     [ownerId]
   );
 
+/**
+ * List the projects a user can see: ones they own OR ones they were added to
+ * as a member (collaboration invites become memberships on signup).
+ * @param {number} userId
+ */
+const listForUser = (userId) =>
+  query(
+    `SELECT DISTINCT p.id, p.owner_id, p.name, p.description, p.created_at
+     FROM projects p
+     LEFT JOIN project_members pm ON pm.project_id = p.id
+     WHERE p.owner_id = ? OR pm.user_id = ?
+     ORDER BY p.created_at DESC`,
+    [userId, userId]
+  );
+
 const findById = (id) =>
   query(
     "SELECT id, owner_id, name, description, created_at FROM projects WHERE id = ? LIMIT 1",
@@ -113,8 +128,56 @@ const removeMember = (projectId, userId) =>
     [projectId, userId]
   );
 
+// ---- Invites (for emails not registered yet) ----
+
+/**
+ * All invites sent to an email — used on signup to auto-add the new user to
+ * the invited projects.
+ * @param {string} email
+ */
+const findInvitesByEmail = (email) =>
+  query(
+    `SELECT pi.id, pi.project_id, pi.invited_by, p.name AS project_name
+     FROM project_invites pi
+     JOIN projects p ON p.id = pi.project_id
+     WHERE pi.email = ?`,
+    [email]
+  );
+
+/**
+ * Upsert an invite for a (project, email) pair — re-inviting refreshes the
+ * inviter. (Alias syntax avoids the deprecated VALUES() in MySQL 8.0.20+.)
+ * @param {number} projectId
+ * @param {string} email
+ * @param {number} invitedBy
+ */
+const createInvite = (projectId, email, invitedBy) =>
+  query(
+    `INSERT INTO project_invites (project_id, email, invited_by)
+     VALUES (?, ?, ?) AS new
+     ON DUPLICATE KEY UPDATE invited_by = new.invited_by`,
+    [projectId, email, invitedBy]
+  );
+
+/**
+ * Remove all invites for an email after the user signs up and is added.
+ * @param {string} email
+ */
+const deleteInvitesByEmail = (email) =>
+  query("DELETE FROM project_invites WHERE email = ?", [email]);
+
+/**
+ * Remove a single invite (used when an invitee is added as an existing user,
+ * so no stale invite rows linger).
+ * @param {number} projectId
+ * @param {string} email
+ */
+const deleteInvite = (projectId, email) =>
+  query("DELETE FROM project_invites WHERE project_id = ? AND email = ?", [projectId, email]);
+
 module.exports = {
   listByOwner,
+  listForUser,
   findById,
   create,
   update,
@@ -130,4 +193,8 @@ module.exports = {
   findMember,
   addMember,
   removeMember,
+  findInvitesByEmail,
+  createInvite,
+  deleteInvitesByEmail,
+  deleteInvite,
 };

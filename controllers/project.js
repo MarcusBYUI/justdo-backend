@@ -6,6 +6,7 @@ const { findByEmail } = require("../model/user");
 const { listByProject } = require("../model/task");
 const { getEffectivePlan } = require("../model/subscription");
 const { FREE_PROJECT_LIMIT } = require("../config/plans");
+const { sendProjectAddedEmail, sendProjectInviteEmail } = require("../services/mailer");
 
 // ---- Request validation schemas ----
 
@@ -67,10 +68,10 @@ const ensureAccess = async (project, userId) => {
 
 // ---- Projects ----
 
-// GET /project — list my projects
+// GET /project — list my projects (owned or shared with me as a member)
 const list = async (req, res, next) => {
   try {
-    const projects = await projectModel.listByOwner(req.user.id);
+    const projects = await projectModel.listForUser(req.user.id);
     res.status(200).json(projects);
   } catch (error) {
     next(createError(500, error.message));
@@ -164,18 +165,36 @@ const remove = async (req, res, next) => {
 
 // ---- Members ----
 
-// POST /project/:id/member — add a registered user by email
+// POST /project/:id/member — add a collaborator by email.
+// Registered users become members immediately (and get an email). Emails with
+// no account get an invite (and an email) — they're added automatically when
+// they sign up.
 const addMember = async (req, res, next) => {
   try {
     const project = await resolveProject(req.params.id);
     ensureOwner(project, req.user.id);
 
     const { email } = await addMemberSchema.validateAsync(req.body);
+    if (email === req.user.email) {
+      return next(createError(409, "That is your own email — you already have access"));
+    }
 
     const user = await findByEmail(email);
     if (!user) {
-      return next(createError(404, "No user found with that email"));
+      // Not a registered account yet — store the invite so signup auto-joins.
+      await projectModel.createInvite(project.id, email, req.user.id);
+      // Fire-and-forget so SMTP latency never blocks the response.
+      sendProjectInviteEmail(email, project.name, req.user.full_name).catch((error) =>
+        console.error("[mailer] invite send failed:", error.message)
+      );
+      return res.status(201).json({
+        invited: true,
+        project_id: project.id,
+        email,
+        message: `Invite sent to ${email} — they'll get access once they sign up.`,
+      });
     }
+
     if (user.id === project.owner_id) {
       return next(createError(409, "The project owner is already a member"));
     }
@@ -186,6 +205,13 @@ const addMember = async (req, res, next) => {
     }
 
     const member = await projectModel.addMember(project.id, user.id, req.user.id);
+    // Clear any stale invite for this pair (they signed up already).
+    await projectModel.deleteInvite(project.id, email);
+    // Fire-and-forget so SMTP latency never blocks the response.
+    sendProjectAddedEmail(user.email, user.full_name, project.name, req.user.full_name).catch(
+      (error) => console.error("[mailer] add-member send failed:", error.message)
+    );
+
     res.status(201).json({
       id: member.id,
       project_id: project.id,

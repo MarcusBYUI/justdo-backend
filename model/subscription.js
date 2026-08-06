@@ -43,15 +43,16 @@ const upsertPending = (userId, reference, amount) =>
 /**
  * Activate a subscription for SUBSCRIPTION_DAYS. If `baseEndsAt` (an existing
  * pro period end, e.g. renewal mid-period) is given, the new period extends it.
+ * Reminder flags are reset so a fresh period gets its own 3/2/1-day emails.
  */
 const activate = (id, baseEndsAt = null) =>
   baseEndsAt
     ? query(
-        "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(?, INTERVAL ? DAY) WHERE id = ?",
+        "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(?, INTERVAL ? DAY), reminder_3d_sent = 0, reminder_2d_sent = 0, reminder_1d_sent = 0 WHERE id = ?",
         [baseEndsAt, SUBSCRIPTION_DAYS, id]
       )
     : query(
-        "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(NOW(), INTERVAL ? DAY) WHERE id = ?",
+        "UPDATE subscriptions SET status = 'active', started_at = NOW(), ends_at = DATE_ADD(NOW(), INTERVAL ? DAY), reminder_3d_sent = 0, reminder_2d_sent = 0, reminder_1d_sent = 0 WHERE id = ?",
         [SUBSCRIPTION_DAYS, id]
       );
 
@@ -60,6 +61,43 @@ const markCancelled = (id) =>
 
 const markExpired = (id) =>
   query("UPDATE subscriptions SET status = 'expired' WHERE id = ?", [id]);
+
+/**
+ * Active subscriptions with a future ends_at that still have a reminder due
+ * (joined with the owner's email/name so the scheduler can email them).
+ * Only the LATEST active row per user is considered — a mid-period renewal
+ * creates a newer row, so the superseded period must never fire stale
+ * end-of-period reminders.
+ * @returns {Promise<Array>}
+ */
+const findActiveForReminders = () =>
+  query(
+    `SELECT s.id, s.ends_at, s.reminder_3d_sent, s.reminder_2d_sent, s.reminder_1d_sent,
+            u.email, u.full_name
+     FROM subscriptions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.status = 'active'
+       AND s.id = (
+         SELECT MAX(id) FROM subscriptions
+         WHERE user_id = s.user_id AND status = 'active'
+       )
+       AND s.ends_at > NOW()
+       AND (s.reminder_3d_sent = 0 OR s.reminder_2d_sent = 0 OR s.reminder_1d_sent = 0)`
+  );
+
+/**
+ * Mark which end-of-period reminder emails were sent for a subscription.
+ * @param {number} id
+ * @param {{ d1?: boolean, d2?: boolean, d3?: boolean }} flags which reminders were sent
+ */
+const setReminderFlags = (id, { d1, d2, d3 }) => {
+  const sets = [];
+  if (d1) sets.push("reminder_1d_sent = 1");
+  if (d2) sets.push("reminder_2d_sent = 1");
+  if (d3) sets.push("reminder_3d_sent = 1");
+  if (!sets.length) return Promise.resolve();
+  return query(`UPDATE subscriptions SET ${sets.join(", ")} WHERE id = ?`, [id]);
+};
 
 /**
  * Effective plan for a user: 'pro' while an active (or cancelled-but-still-valid)
@@ -92,4 +130,6 @@ module.exports = {
   markCancelled,
   markExpired,
   getEffectivePlan,
+  findActiveForReminders,
+  setReminderFlags,
 };

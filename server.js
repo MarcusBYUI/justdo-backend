@@ -5,6 +5,7 @@ const cors = require("cors");
 const passport = require("./middleware/passport");
 
 const Routes = require("./routes");
+const { startSubscriptionReminderScheduler } = require("./services/subscription-reminders");
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -30,4 +31,6 @@ app.use("/", Routes);
 
 app.listen(PORT, () => {
   console.log(`JustDo backend running on port ${PORT}`);
+  // Emails subscribers 3/2/1 days before their Pro period ends.
+  startSubscriptionReminderScheduler();
 });
