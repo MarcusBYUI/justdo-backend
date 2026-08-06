@@ -3,7 +3,7 @@ const jwt = require("jsonwebtoken");
 const Joi = require("joi");
 const createError = require("http-errors");
 
-const { findByEmail, createUser } = require("../model/user");
+const { findByEmail, createUser, toPublicUser } = require("../model/user");
 
 const TOKEN_EXPIRY = "2h";
 
@@ -11,12 +11,6 @@ const signToken = (user) =>
   jwt.sign({ id: user.id, email: user.email }, process.env.JWT_SECRET, {
     expiresIn: TOKEN_EXPIRY,
   });
-
-const publicUser = (user) => ({
-  id: user.id,
-  full_name: user.full_name,
-  email: user.email,
-});
 
 // ---- Request validation schemas (declared inside the controller module) ----
 
@@ -48,7 +42,7 @@ const register = async (req, res, next) => {
     const user = await createUser(fullName, email, hashed);
     const token = signToken(user);
 
-    res.status(201).json({ token, user: publicUser(user) });
+    res.status(201).json({ token, user: toPublicUser(user) });
   } catch (error) {
     if (error.isJoi) {
       return next(createError(422, error.message));
@@ -79,7 +73,7 @@ const login = async (req, res, next) => {
     }
 
     const token = signToken(user);
-    res.status(200).json({ token, user: publicUser(user) });
+    res.status(200).json({ token, user: toPublicUser(user) });
   } catch (error) {
     if (error.isJoi) {
       return next(createError(422, error.message));

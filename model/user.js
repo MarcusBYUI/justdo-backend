@@ -1,6 +1,22 @@
 const { query } = require("./query");
 
 /**
+ * Map a raw user row to its public shape (no password).
+ * Includes the avatar as a data URL (`data:<mime>;base64,...`) when one is stored.
+ * @param {object} user raw row from the users table
+ * @returns {{ id: number, full_name: string, email: string, avatar: string|null }}
+ */
+const toPublicUser = (user) => ({
+  id: user.id,
+  full_name: user.full_name,
+  email: user.email,
+  avatar:
+    user.avatar && user.avatar_mime
+      ? `data:${user.avatar_mime};base64,${Buffer.from(user.avatar).toString("base64")}`
+      : null,
+});
+
+/**
  * Find a user by email (includes password hash for login verification).
  * @param {string} email
  * @returns {Promise<object|null>}
@@ -11,15 +27,38 @@ const findByEmail = (email) =>
   );
 
 /**
- * Find a user by id (safe projection — no password).
+ * Find a user by id (safe projection — no password, includes avatar).
  * @param {number} id
  * @returns {Promise<object|null>}
  */
 const findById = (id) =>
   query(
-    "SELECT id, full_name, email, created_at FROM users WHERE id = ? LIMIT 1",
+    "SELECT id, full_name, email, avatar, avatar_mime, created_at FROM users WHERE id = ? LIMIT 1",
     [id]
   ).then((rows) => rows[0] || null);
+
+/**
+ * Lean projection for JWT auth lookups (passport). Deliberately excludes the
+ * password AND the avatar blob so every authenticated request doesn't drag
+ * the image bytes out of the DB.
+ * @param {number} id
+ * @returns {Promise<object|null>}
+ */
+const findByIdAuth = (id) =>
+  query(
+    "SELECT id, full_name, email FROM users WHERE id = ? LIMIT 1",
+    [id]
+  ).then((rows) => rows[0] || null);
+
+/**
+ * Find a user by id including the password hash (for password verification).
+ * @param {number} id
+ * @returns {Promise<object|null>}
+ */
+const findByIdWithPassword = (id) =>
+  query("SELECT * FROM users WHERE id = ? LIMIT 1", [id]).then(
+    (rows) => rows[0] || null
+  );
 
 /**
  * Insert a new user. Expects an already-hashed password.
@@ -38,4 +77,51 @@ const createUser = (fullName, email, password) =>
     email,
   }));
 
-module.exports = { findByEmail, findById, createUser };
+/**
+ * Update a user's profile fields. Only keys present (not undefined) are updated.
+ * `avatar` is special: pass the raw BLOB buffer + MIME, or null to clear it.
+ * @param {number} id
+ * @param {{ fullName?: string, email?: string, avatar?: Buffer|null, avatarMime?: string|null }} fields
+ * @returns {Promise<object|null>} the updated public-ish row (safe projection)
+ */
+const updateProfile = (id, { fullName, email, avatar, avatarMime }) => {
+  const sets = [];
+  const values = [];
+  if (fullName !== undefined) {
+    sets.push("full_name = ?");
+    values.push(fullName);
+  }
+  if (email !== undefined) {
+    sets.push("email = ?");
+    values.push(email);
+  }
+  if (avatar !== undefined) {
+    sets.push("avatar = ?", "avatar_mime = ?");
+    values.push(avatar, avatarMime);
+  }
+  if (sets.length === 0) return findById(id);
+  values.push(id);
+  return query(`UPDATE users SET ${sets.join(", ")} WHERE id = ?`, values).then(
+    () => findById(id)
+  );
+};
+
+/**
+ * Update a user's password hash.
+ * @param {number} id
+ * @param {string} password already-hashed password
+ * @returns {Promise<object>} the raw UPDATE result
+ */
+const updatePassword = (id, password) =>
+  query("UPDATE users SET password = ? WHERE id = ?", [password, id]);
+
+module.exports = {
+  toPublicUser,
+  findByEmail,
+  findById,
+  findByIdAuth,
+  findByIdWithPassword,
+  createUser,
+  updateProfile,
+  updatePassword,
+};

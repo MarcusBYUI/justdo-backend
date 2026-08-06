@@ -1,7 +1,7 @@
 const passport = require("passport");
 const { Strategy: JwtStrategy, ExtractJwt } = require("passport-jwt");
 
-const { findById } = require("../model/user");
+const { findByIdAuth } = require("../model/user");
 
 if (!process.env.JWT_SECRET) {
   throw new Error("JWT_SECRET is not set — add it to backend/.env");
@@ -16,7 +16,7 @@ passport.use(
   new JwtStrategy(opts, async (jwtPayload, done) => {
     try {
       if (!jwtPayload?.id) return done(null, false);
-      const user = await findById(jwtPayload.id);
+      const user = await findByIdAuth(jwtPayload.id);
       if (!user) return done(null, false);
       return done(null, user);
     } catch (error) {

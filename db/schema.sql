@@ -7,9 +7,18 @@ CREATE TABLE IF NOT EXISTS users (
   full_name VARCHAR(100) NOT NULL,
   email VARCHAR(255) NOT NULL UNIQUE,
   password VARCHAR(255) NOT NULL,
+  -- Avatar stored as a binary blob (MEDIUMBLOB, up to 16MB) with its MIME type.
+  -- The API returns it as a `data:<mime>;base64,...` URL built from these columns.
+  avatar MEDIUMBLOB NULL,
+  avatar_mime VARCHAR(50) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+-- Migration for existing databases:
+-- ALTER TABLE users
+--   ADD COLUMN avatar MEDIUMBLOB NULL AFTER updated_at,
+--   ADD COLUMN avatar_mime VARCHAR(50) NULL AFTER avatar;
 
 CREATE TABLE IF NOT EXISTS projects (
   id INT AUTO_INCREMENT PRIMARY KEY,
