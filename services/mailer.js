@@ -5,9 +5,20 @@
 // warning and resolve without sending, so local dev keeps working without email.
 //
 // Links in emails are built from APP_URL (e.g. http://localhost:5173 in dev).
+const fs = require("fs");
+const path = require("path");
 const nodemailer = require("nodemailer");
 
 let transporter = null;
+
+// The brand logo (dark art on a transparent PNG — matches the site's monochrome
+// black/white design). Inlined into every email as a CID attachment so it shows
+// up in Gmail/Outlook/etc. without hosting the asset. Falls back to text if the
+// file can't be found (e.g. backend deployed without the frontend sources).
+const LOGO_PATH = path.join(__dirname, "..", "..", "frontend", "src", "assets", "logo.png");
+const LOGO_ATTACHMENT = fs.existsSync(LOGO_PATH)
+  ? { filename: "logo.png", path: LOGO_PATH, cid: "logo" }
+  : null;
 
 /** Escape user-controlled values before interpolating into HTML templates. */
 const esc = (value) =>
@@ -55,11 +66,19 @@ const sendMail = async ({ to, subject, text, html }) => {
     subject,
     text,
     html: html || text,
+    ...(LOGO_ATTACHMENT ? { attachments: [LOGO_ATTACHMENT] } : {}),
   });
   return true;
 };
 
 // ---- Shared email layout ----
+
+// Monochrome layout matching the site's Material-3 black/white design tokens:
+// background #fbf9f9, card #ffffff, text #1b1c1c, muted #5d5f5e/#76777b, black
+// buttons (site --primary). The dark brand logo sits on a light header strip.
+const brandHeader = LOGO_ATTACHMENT
+  ? `<img src="cid:logo" alt="JustDo" style="display:block;height:32px;width:auto;max-height:32px;" />`
+  : `<span style="color:#000000;font-size:20px;font-weight:800;letter-spacing:.5px;">JustDo</span>`;
 
 const shell = (title, bodyHtml) => `
   <!DOCTYPE html>
@@ -68,25 +87,25 @@ const shell = (title, bodyHtml) => `
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   </head>
-  <body style="margin:0;padding:0;background-color:#f4f5f7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f5f7;padding:32px 16px;">
+  <body style="margin:0;padding:0;background-color:#fbf9f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#fbf9f9;padding:32px 16px;">
       <tr>
         <td align="center">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(15,23,42,.06);">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 12px rgba(27,28,28,.06);">
             <tr>
-              <td style="background:#111827;padding:24px 32px;">
-                <span style="color:#ffffff;font-size:20px;font-weight:800;letter-spacing:.5px;">Just<span style="color:#34d399;">Do</span></span>
+              <td style="padding:24px 32px;border-bottom:1px solid #e3e2e2;">
+                ${brandHeader}
               </td>
             </tr>
             <tr>
               <td style="padding:32px;">
-                <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#111827;">${title}</h1>
-                <div style="font-size:15px;line-height:1.65;color:#374151;">${bodyHtml}</div>
+                <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3;color:#1b1c1c;">${title}</h1>
+                <div style="font-size:15px;line-height:1.65;color:#5d5f5e;">${bodyHtml}</div>
               </td>
             </tr>
             <tr>
-              <td style="padding:20px 32px;border-top:1px solid #e5e7eb;">
-                <p style="margin:0;font-size:12px;line-height:1.5;color:#9ca3af;">
+              <td style="padding:20px 32px;border-top:1px solid #e3e2e2;background-color:#f5f3f3;">
+                <p style="margin:0;font-size:12px;line-height:1.5;color:#76777b;">
                   You're receiving this email because of activity on your JustDo account.<br />
                   If you didn't expect this, you can safely ignore it.
                 </p>
@@ -103,7 +122,7 @@ const shell = (title, bodyHtml) => `
 const button = (href, label) => `
   <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
     <tr>
-      <td style="border-radius:8px;background:#2563eb;">
+      <td style="border-radius:8px;background:#000000;">
         <a href="${href}" style="display:inline-block;padding:12px 28px;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${label}</a>
       </td>
     </tr>
@@ -122,7 +141,7 @@ const sendPasswordResetEmail = (to, resetUrl) =>
       `
         <p>We received a request to reset your JustDo password. Click the button below to choose a new one — the link is valid for <strong>1 hour</strong>.</p>
         ${button(esc(resetUrl), "Reset Password")}
-        <p style="font-size:13px;color:#6b7280;">If the button doesn't work, copy and paste this link into your browser:<br /><a href="${esc(resetUrl)}" style="color:#2563eb;">${esc(resetUrl)}</a></p>
+        <p style="font-size:13px;color:#76777b;">If the button doesn't work, copy and paste this link into your browser:<br /><a href="${esc(resetUrl)}" style="color:#000000;">${esc(resetUrl)}</a></p>
         <p>If you didn't request this, you can safely ignore this email — your password won't change.</p>
       `,
     ),
@@ -214,7 +233,7 @@ const sendProjectInviteEmail = (to, projectName, addedByName) =>
         <p><strong>${esc(addedByName)}</strong> invited you to collaborate on the project <strong>"${esc(projectName)}"</strong> with JustDo.</p>
         <p>Create your free account (or sign in) with <strong>${esc(to)}</strong> — you'll get instant access to the project.</p>
         ${button(`${esc(appUrl())}/signup`, "Accept invitation")}
-        <p style="font-size:13px;color:#6b7280;">Already have an account? <a href="${esc(appUrl())}/signin" style="color:#2563eb;">Sign in here</a>.</p>
+        <p style="font-size:13px;color:#76777b;">Already have an account? <a href="${esc(appUrl())}/signin" style="color:#000000;">Sign in here</a>.</p>
       `,
     ),
   });
