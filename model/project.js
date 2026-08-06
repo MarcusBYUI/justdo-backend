@@ -48,6 +48,11 @@ const update = (id, { name, description }) => {
 
 const remove = (id) => query("DELETE FROM projects WHERE id = ?", [id]);
 
+const countByOwner = (ownerId) =>
+  query("SELECT COUNT(*) AS count FROM projects WHERE owner_id = ?", [ownerId]).then(
+    (rows) => rows[0]?.count ?? 0
+  );
+
 // ---- Steps (columns) ----
 
 const listSteps = (projectId) =>
@@ -114,6 +119,7 @@ module.exports = {
   create,
   update,
   remove,
+  countByOwner,
   listSteps,
   findStepById,
   createStep,

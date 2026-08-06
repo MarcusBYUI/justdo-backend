@@ -10,6 +10,7 @@ const toPublicUser = (user) => ({
   id: user.id,
   full_name: user.full_name,
   email: user.email,
+  plan: user.plan || "free",
   avatar:
     user.avatar && user.avatar_mime
       ? `data:${user.avatar_mime};base64,${Buffer.from(user.avatar).toString("base64")}`
@@ -33,7 +34,7 @@ const findByEmail = (email) =>
  */
 const findById = (id) =>
   query(
-    "SELECT id, full_name, email, avatar, avatar_mime, created_at FROM users WHERE id = ? LIMIT 1",
+    "SELECT id, full_name, email, plan, avatar, avatar_mime, created_at FROM users WHERE id = ? LIMIT 1",
     [id]
   ).then((rows) => rows[0] || null);
 
@@ -46,7 +47,7 @@ const findById = (id) =>
  */
 const findByIdAuth = (id) =>
   query(
-    "SELECT id, full_name, email FROM users WHERE id = ? LIMIT 1",
+    "SELECT id, full_name, email, plan FROM users WHERE id = ? LIMIT 1",
     [id]
   ).then((rows) => rows[0] || null);
 
@@ -115,6 +116,13 @@ const updateProfile = (id, { fullName, email, avatar, avatarMime }) => {
 const updatePassword = (id, password) =>
   query("UPDATE users SET password = ? WHERE id = ?", [password, id]);
 
+/**
+ * Set a user's plan ('free' | 'pro').
+ * @param {number} id
+ * @param {string} plan
+ */
+const setPlan = (id, plan) => query("UPDATE users SET plan = ? WHERE id = ?", [plan, id]);
+
 module.exports = {
   toPublicUser,
   findByEmail,
@@ -124,4 +132,5 @@ module.exports = {
   createUser,
   updateProfile,
   updatePassword,
+  setPlan,
 };

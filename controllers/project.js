@@ -4,6 +4,8 @@ const createError = require("http-errors");
 const projectModel = require("../model/project");
 const { findByEmail } = require("../model/user");
 const { listByProject } = require("../model/task");
+const { getEffectivePlan } = require("../model/subscription");
+const { FREE_PROJECT_LIMIT } = require("../config/plans");
 
 // ---- Request validation schemas ----
 
@@ -97,6 +99,20 @@ const get = async (req, res, next) => {
 const create = async (req, res, next) => {
   try {
     const { name, description, steps } = await createProjectSchema.validateAsync(req.body);
+
+    // Enforce the free plan project limit before creating anything.
+    const plan = await getEffectivePlan(req.user.id);
+    if (plan === "free") {
+      const count = await projectModel.countByOwner(req.user.id);
+      if (count >= FREE_PROJECT_LIMIT) {
+        return next(
+          createError(
+            402,
+            `Free plan allows up to ${FREE_PROJECT_LIMIT} project. Upgrade to Pro for unlimited projects.`
+          )
+        );
+      }
+    }
 
     const project = await projectModel.create(req.user.id, name, description || null);
 

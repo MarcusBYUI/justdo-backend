@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   -- The API returns it as a `data:<mime>;base64,...` URL built from these columns.
   avatar MEDIUMBLOB NULL,
   avatar_mime VARCHAR(50) NULL,
+  plan ENUM('free', 'pro') NOT NULL DEFAULT 'free',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -18,7 +19,25 @@ CREATE TABLE IF NOT EXISTS users (
 -- Migration for existing databases:
 -- ALTER TABLE users
 --   ADD COLUMN avatar MEDIUMBLOB NULL AFTER updated_at,
---   ADD COLUMN avatar_mime VARCHAR(50) NULL AFTER avatar;
+--   ADD COLUMN avatar_mime VARCHAR(50) NULL AFTER avatar,
+--   ADD COLUMN plan ENUM('free','pro') NOT NULL DEFAULT 'free' AFTER avatar_mime;
+
+-- Paid subscriptions (Paystack, non-webhook flow: initialize -> inline popup -> verify).
+-- One successful payment grants 30 days of 'pro'. Renewal is a new payment; cancel
+-- keeps access until ends_at. No auto-charge.
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  plan ENUM('pro') NOT NULL DEFAULT 'pro',
+  status ENUM('pending', 'active', 'cancelled', 'expired') NOT NULL DEFAULT 'pending',
+  amount_ngn INT NOT NULL DEFAULT 7999,
+  paystack_reference VARCHAR(100) NULL,
+  started_at DATETIME NULL,
+  ends_at DATETIME NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 
 CREATE TABLE IF NOT EXISTS projects (
   id INT AUTO_INCREMENT PRIMARY KEY,

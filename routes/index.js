@@ -6,11 +6,13 @@ const authRoute = require("./auth");
 const userRoute = require("./user");
 const projectRoute = require("./project");
 const taskRoute = require("./task");
+const subscriptionRoute = require("./subscription");
 
 router.use("/auth", authRoute);
 router.use("/user", userRoute);
 router.use("/project", projectRoute);
 router.use("/task", taskRoute);
+router.use("/subscription", subscriptionRoute);
 
 // 404 fallback for unmatched routes
 router.use((req, res, next) => next(createError.NotFound("Not Found")));
