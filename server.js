@@ -12,7 +12,14 @@ const PORT = process.env.PORT || 3001;
 // Core middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(cors());
+// CORS: allow the frontend origin(s) in APP_URL (comma-separated if several).
+// Falls back to the Vite dev server origin for local development.
+const allowedOrigins = (process.env.APP_URL || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(cors({ origin: allowedOrigins }));
 app.use(passport.initialize());
 
 // Health check
